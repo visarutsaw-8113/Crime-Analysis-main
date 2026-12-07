@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Big Data Crime Analysis Dashboard — LAPD (2020–Present)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      background: radial-gradient(circle at 10% 10%, #0f172a 0%, #090d16 55%, #060910 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+    }
+    .glass-card:hover {
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .code-font {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #ffffff;
+      box-shadow: 0 4px 15px rgba(14, 165, 233, 0.35);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500 selection:text-white">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 glass-card border-b border-slate-800/80 px-4 md:px-8 py-4">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 flex items-center justify-center text-slate-950 font-bold text-xl shadow-lg shadow-amber-500/20">
+          🚨
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg md:text-xl font-bold text-white tracking-tight">
+              Big Data Crime Analysis Dashboard
+            </h1>
+            <span class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              LAPD Dataset (2020–Present)
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Insights & Visualization with PySpark, Pandas, Seaborn & Matplotlib
+          </p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+        <button onclick="switchTab('overview')" id="btn-overview" class="tab-btn active px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all">
+          📊 ภาพรวม & แนวโน้มเวลา
+        </button>
+        <button onclick="switchTab('spatial')" id="btn-spatial" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition-all">
+          🗺️ พื้นที่ & ช่วงเวลาเกิดเหตุ
+        </button>
+        <button onclick="switchTab('demographics')" id="btn-demographics" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition-all">
+          👥 เหยื่อ อาวุธ & สถานะคดี
+        </button>
+        <button onclick="switchTab('pipeline')" id="btn-pipeline" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition-all">
+          ⚙️ PySpark Pipeline & โค้ด
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6">
+
+    <!-- Filter Bar -->
+    <div class="glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-2 text-xs text-slate-300">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>ตัวกรองข้อมูลเชิงโต้ตอบ (Interactive Filter):</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2">
+          <label for="yearFilter" class="text-xs text-slate-400">ช่วงปี (Year):</label>
+          <select id="yearFilter" onchange="updateDashboardFilters()" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-sky-500">
+            <option value="all">ทุกปี (2020 – 2024)</option>
+            <option value="2020">ปี 2020 (~200,000 คดี)</option>
+            <option value="2021">ปี 2021 (~210,000 คดี)</option>
+            <option value="2022">ปี 2022 (~235,000 คดี - สูงสุด)</option>
+            <option value="2023">ปี 2023 (~232,000 คดี)</option>
+            <option value="2024">ปี 2024 (~128,000 คดี)</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="areaFilter" class="text-xs text-slate-400">เขตพื้นที่ (Area):</label>
+          <select id="areaFilter" onchange="updateDashboardFilters()" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-sky-500">
+            <option value="all">ทุกพื้นที่ (21 เขต LAPD)</option>
+            <option value="Central">Central (69,671 คดี)</option>
+            <option value="77th Street">77th Street (61,752 คดี)</option>
+            <option value="Pacific">Pacific (59,500 คดี)</option>
+            <option value="Southwest">Southwest (57,430 คดี)</option>
+            <option value="Hollywood">Hollywood (52,438 คดี)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI Summary Row -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="glass-card rounded-2xl p-5 border-l-4 border-l-sky-500">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs text-slate-400 font-medium">จำนวนคดีอาชญากรรมรวม</p>
+            <h2 id="kpi-total" class="text-2xl font-bold text-white mt-1">1,004,991</h2>
+          </div>
+          <span class="p-2 rounded-lg bg-sky-500/10 text-sky-400 text-base">📁</span>
+        </div>
+        <p id="kpi-total-sub" class="text-[11px] text-emerald-400 mt-3 flex items-center gap-1">
+          <span>▲ พีคสูงสุดในปี 2022 (~235,000 คดี)</span>
+        </p>
+      </div>
+
+      <div class="glass-card rounded-2xl p-5 border-l-4 border-l-rose-500">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs text-slate-400 font-medium">พื้นที่เกิดเหตุสูงสุด (Top Area)</p>
+            <h2 id="kpi-area" class="text-2xl font-bold text-white mt-1">Central</h2>
+          </div>
+          <span class="p-2 rounded-lg bg-rose-500/10 text-rose-400 text-base">📍</span>
+        </div>
+        <p id="kpi-area-sub" class="text-[11px] text-rose-300 mt-3">
+          69,671 คดี (รองลงมา 77th Street 61,752 คดี)
+        </p>
+      </div>
+
+      <div class="glass-card rounded-2xl p-5 border-l-4 border-l-amber-500">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs text-slate-400 font-medium">ช่วงเวลาที่เกิดเหตุสูงสุด</p>
+            <h2 class="text-2xl font-bold text-white mt-1">12:00 & 18:00 น.</h2>
+          </div>
+          <span class="p-2 rounded-lg bg-amber-500/10 text-amber-400 text-base">⏰</span>
+        </div>
+        <p class="text-[11px] text-amber-300 mt-3">
+          พีค 12:00 น. (~68,000 คดี) และ 17:00–20:00 น.
+        </p>
+      </div>
+
+      <div class="glass-card rounded-2xl p-5 border-l-4 border-l-emerald-500">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs text-slate-400 font-medium">สถานะคดีหลัก (Invest Cont)</p>
+            <h2 class="text-2xl font-bold text-white mt-1">~80.1%</h2>
+          </div>
+          <span class="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 text-base">⚖️</span>
+        </div>
+        <p class="text-[11px] text-slate-300 mt-3">
+          อยู่ระหว่างสืบสวน ~805,000 คดี | จับกุมผู้ใหญ่ ~87,000 คดี
+        </p>
+      </div>
+    </section>
+
+    <!-- TAB 1: OVERVIEW & TEMPORAL TRENDS -->
+    <div id="tab-overview" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Chart 1: Yearly Reported vs Occurred -->
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-white">เปรียบเทียบคดีที่แจ้งความ vs เกิดขึ้นจริง รายปี (2020–2024)</h3>
+              <p class="text-xs text-slate-400">Crime Reported vs. Crime Occurred by Year</p>
+            </div>
+            <span class="text-[11px] px-2 py-1 rounded bg-slate-800 text-sky-300">Yearly Trend</span>
+          </div>
+          <div class="h-64">
+            <canvas id="yearlyChart"></canvas>
+          </div>
+          <p class="text-xs text-slate-400 mt-3 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+            💡 <strong class="text-slate-200">Insight:</strong> จำนวนอาชญากรรมเพิ่มขึ้นต่อเนื่องจากปี 2020 (~200K) ไปแตะจุดสูงสุดในปี 2022–2023 (~235K คดี/ปี) ก่อนลดลงในปี 2024 เนื่องจากข้อมูลยังไม่ครบปี
+          </p>
+        </div>
+
+        <!-- Chart 2: Day of Week Reported vs Occurred -->
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-white">เปรียบเทียบการแจ้งความ vs เกิดเหตุจริง รายวันในสัปดาห์</h3>
+              <p class="text-xs text-slate-400">Crime Reported vs. Crime Occurred by Day of the Week</p>
+            </div>
+            <span class="text-[11px] px-2 py-1 rounded bg-slate-800 text-rose-300">Reporting Gap</span>
+          </div>
+          <div class="h-64">
+            <canvas id="dayOfWeekChart"></canvas>
+          </div>
+          <p class="text-xs text-slate-400 mt-3 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+            💡 <strong class="text-slate-200">Insight:</strong> เหตุเกิดจริงสูงสุดใน <span class="text-rose-300 font-medium">วันศุกร์ (~154K) และวันเสาร์ (~148K)</span> แต่ยอดแจ้งความกลับพุ่งสูงสุดใน <span class="text-sky-300 font-medium">วันจันทร์ (~158K)</span> สะท้อนความล่าช้าในการแจ้งความช่วงสุดสัปดาห์
+          </p>
+        </div>
+      </div>
+
+      <!-- Chart 3: Monthly Trends -->
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-white">แนวโน้มอาชญากรรมรายเดือน (Monthly Seasonality: Jan – Dec)</h3>
+            <p class="text-xs text-slate-400">เปรียบเทียบจำนวนคดีที่แจ้งความและเกิดขึ้นจริงในแต่ละเดือน</p>
+          </div>
+          <span class="text-[11px] px-2 py-1 rounded bg-slate-800 text-amber-300">Monthly Distribution</span>
+        </div>
+        <div class="h-64">
+          <canvas id="monthlyChart"></canvas>
+        </div>
+        <p class="text-xs text-slate-400 mt-3 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+          💡 <strong class="text-slate-200">Insight:</strong> ช่วงต้นปี (มกราคม–มีนาคม) มียอดอาชญากรรมสูงกว่าช่วงปลายปี (พฤศจิกายน–ธันวาคม) อย่างชัดเจน ช่วยให้วางแผนจัดสรรกำลังพลล่วงหน้าตามฤดูกาลได้
+        </p>
+      </div>
+    </div>
+
+    <!-- TAB 2: SPATIAL & TIME OF DAY -->
+    <div id="tab-spatial" class="hidden space-y-6">
+      <!-- Chart 4: Hourly Trend -->
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-white">การกระจายตัวของอาชญากรรมรายชั่วโมง (24-Hour Format)</h3>
+            <p class="text-xs text-slate-400">Crime Throughout the Day by the Hour (00:00 – 23:00)</p>
+          </div>
+          <span class="text-[11px] px-2 py-1 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">Peak Patrol Hours</span>
+        </div>
+        <div class="h-72">
+          <canvas id="hourlyChart"></canvas>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4 text-xs">
+          <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-800">
+            <span class="text-emerald-400 font-semibold">🌙 ช่วงต่ำสุด (04:00 – 05:00 น.)</span>
+            <p class="text-slate-400 mt-1">ลดลงเหลือ ~17,500 – 18,800 คดี เป็นช่วงที่ผู้คนพักผ่อนและกิจกรรมบนท้องถนนน้อยที่สุด</p>
+          </div>
+          <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-800">
+            <span class="text-amber-400 font-semibold">☀️ จุดพีคช่วงเที่ยง (12:00 น.)</span>
+            <p class="text-slate-400 mt-1">พุ่งสูงสุด ~67,800 คดี (ส่วนหนึ่งเกิดจากการบันทึกเวลาเที่ยงวันเมื่อไม่ทราบเวลาเกิดเหตุที่แน่ชัด)</p>
+          </div>
+          <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-800">
+            <span class="text-rose-400 font-semibold">🌆 ช่วงเสี่ยงช่วงเย็น–ค่ำ (17:00 – 20:00 น.)</span>
+            <p class="text-slate-400 mt-1">เกิดเหตุสูงต่อเนื่อง 55,000 – 60,000 คดี/ชั่วโมง ควรเพิ่มสายตรวจช่วงหลังเลิกงาน</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart 5: Crimes by 21 LAPD Areas -->
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-white">จำนวนอาชญากรรมแยกตามพื้นที่ทั้งหมด 21 เขตของ LAPD (Crimes by Area)</h3>
+            <p class="text-xs text-slate-400">เรียงลำดับจากพื้นที่ที่มีอัตราเกิดเหตุสูงสุดไปต่ำสุด</p>
+          </div>
+          <span class="text-[11px] px-2 py-1 rounded bg-slate-800 text-sky-300">21 LAPD Divisions</span>
+        </div>
+        <div class="h-80">
+          <canvas id="areaChart"></canvas>
+        </div>
+        <p class="text-xs text-slate-400 mt-3 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+          💡 <strong class="text-slate-200">Insight:</strong> เขต <strong>Central (69,671 คดี)</strong>, <strong>77th Street (61,752 คดี)</strong>, และ <strong>Pacific (59,500 คดี)</strong> เป็น 3 พื้นที่เสี่ยงสูงสุด ซึ่งมีจำนวนคดีสูงกว่าเขต Foothill (33,129 คดี) มากกว่า 2 เท่า
+        </p>
+      </div>
+    </div>
+
+    <!-- TAB 3: DEMOGRAPHICS, WEAPONS & ARREST STATUS -->
+    <div id="tab-demographics" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Chart 6: Victim Sex -->
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="text-sm font-semibold text-white">สัดส่วนเพศของเหยื่อ (Victim Sex)</h3>
+          <p class="text-xs text-slate-400 mb-3">Male vs. Female vs. Unknown/X</p>
+          <div class="h-60 flex items-center justify-center">
+            <canvas id="sexChart"></canvas>
+          </div>
+          <p class="text-xs text-slate-400 mt-3 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+            เพศชาย (M) <strong>44.5%</strong>, เพศหญิง (F) <strong>39.5%</strong> และไม่ระบุ/นิติบุคคล (X) <strong>15.9%</strong>
+          </p>
+        </div>
+
+        <!-- Chart 7: Victim Age Distribution -->
+        <div class="glass-card rounded-2xl p-5 lg:col-span-2">
+          <h3 class="text-sm font-semibold text-white">การกระจายตัวของช่วงอายุเหยื่อ (Victim Age Distribution)</h3>
+          <p class="text-xs text-slate-400 mb-3">กลุ่มวัยทำงานตอนต้น (20–40 ปี) ตกเป็นเหยื่อมากที่สุด (หมายเหตุ: ค่าอายุ 0 คือคดีที่ไม่มีเหยื่อบุคคล เช่น โจรกรรมทรัพย์สิน)</p>
+          <div class="h-60">
+            <canvas id="ageChart"></canvas>
+          </div>
+          <p class="text-xs text-slate-400 mt-3 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+            💡 <strong class="text-slate-200">Insight:</strong> หากตัดค่า 0 (Non-person crimes) ออก กลุ่มอายุ <strong>25–35 ปี</strong> มีความเสี่ยงตกเป็นเหยื่ออาชญากรรมสูงที่สุด
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Chart 8: Victim Descent -->
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="text-sm font-semibold text-white">เชื้อชาติของเหยื่อ (Victim Descent - Top 10)</h3>
+          <p class="text-xs text-slate-400 mb-3">จำนวนผู้เสียหายจำแนกตามกลุ่มเชื้อชาติ</p>
+          <div class="h-72">
+            <canvas id="descentChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 9: Top Weapons Used -->
+        <div class="glass-card rounded-2xl p-5">
+          <h3 class="text-sm font-semibold text-white">อาวุธที่ถูกใช้ก่อเหตุมากที่สุด (Top 10 Weapons Used)</h3>
+          <p class="text-xs text-slate-400 mb-3">การใช้กำลังกาย (Strong-Arm) สูงกว่าอาวุธปืนและมีดอย่างชัดเจน</p>
+          <div class="h-72">
+            <canvas id="weaponChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart 10: Arrest Status -->
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-white">สถานะการดำเนินคดีและการจับกุม (Arrest Status & Case Resolution)</h3>
+            <p class="text-xs text-slate-400">สัดส่วนคดีที่อยู่ระหว่างสืบสวน เทียบกับคดีที่จับกุมผู้กระทำผิดได้</p>
+          </div>
+          <span class="text-xs px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            Invest Cont: ~805,000 คดี (80.1%)
+          </span>
+        </div>
+        <div class="h-56">
+          <canvas id="statusChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: PYSPARK PIPELINE & RECOMMENDATIONS -->
+    <div id="tab-pipeline" class="hidden space-y-6">
+      <!-- Practical Applications -->
+      <div class="glass-card rounded-2xl p-6">
+        <h3 class="text-base font-bold text-white mb-4 flex items-center gap-2">
+          🎯 ข้อเสนอแนะเชิงนโยบายและการนำไปใช้จริง (Practical Applications)
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
+            <div class="text-sky-400 font-bold text-sm mb-1.5">1. จัดตารางสายตรวจตามช่วงพีค</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              เพิ่มกำลังเจ้าหน้าที่สายตรวจในช่วง <strong>17:00 – 21:00 น.</strong> และวันศุกร์–เสาร์ ซึ่งเป็นช่วงที่เกิดเหตุอาชญากรรมจริงสูงที่สุดในรอบสัปดาห์
+            </p>
+          </div>
+          <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
+            <div class="text-amber-400 font-bold text-sm mb-1.5">2. ยกระดับระบบรับแจ้งความ</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              ลดช่องว่างความล่าช้าในการแจ้งความระหว่างวันหยุดสุดสัปดาห์กับวันจันทร์ ด้วยระบบแจ้งความออนไลน์ที่รวดเร็วและตรวจสอบพิกัด GPS ได้แม่นยำ
+            </p>
+          </div>
+          <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
+            <div class="text-rose-400 font-bold text-sm mb-1.5">3. ติดตั้งกล้องและแสงสว่างในพื้นที่เสี่ยง</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              โฟกัสมาตรการป้องกันเชิงรุกในเขต <strong>Central, 77th Street และ Pacific</strong> รวมถึงควบคุมการเข้าถึงอาวุธปืนและมีดพกพา
+            </p>
+          </div>
+          <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
+            <div class="text-emerald-400 font-bold text-sm mb-1.5">4. โครงการช่วยเหลือกลุ่มเปราะบาง</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              ออกแบบแคมเปญเตือนภัยและระบบช่วยเหลือเหยื่อที่มุ่งเน้นกลุ่มวัยทำงาน (20–40 ปี) และชุมชน Hispanic/White/Black ที่ได้รับผลกระทบสูงสุด
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- PySpark Code Pipeline Showcase -->
+      <div class="glass-card rounded-2xl p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-white">💻 สถาปัตยกรรมโค้ด PySpark Data Preprocessing & Aggregation</h3>
+            <p class="text-xs text-slate-400">สรุปขั้นตอนการประมวลผล Big Data บน Google Colab ก่อนส่งต่อให้ Seaborn/Matplotlib</p>
+          </div>
+          <button onclick="copyPySparkCode()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition">
+            📋 คัดลอกโค้ด PySpark
+          </button>
+        </div>
+
+        <pre id="pyspark-code" class="code-font text-xs bg-slate-950 text-sky-300 p-4 rounded-xl border border-slate-800 overflow-x-auto leading-relaxed"># 1. Initialize PySpark Session & Load LAPD Crime Dataset (2020 - Present)
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, to_date, month, year, dayofweek, lpad, count
+
+spark = SparkSession.builder.appName("Crime_Analysis").getOrCreate()
+spark.conf.set("spark.sql.legacy.timeParserPolicy", "LEGACY")
+
+crime_df = spark.read.csv("/content/Crime_Data_from_2020_to_Present.csv", header=True, inferSchema=True)
+
+# 2. Data Cleaning & Temporal Feature Extraction
+crime_df = (crime_df
+    .withColumn("Date Occurred", to_date(col("DATE OCC"), "MM/dd/yyyy"))
+    .withColumn("Date Reported", to_date(col("Date Rptd"), "MM/dd/yyyy"))
+    .withColumn("Day Occurred", dayofweek(col("Date Occurred")))
+    .withColumn("Month Occurred", month(col("Date Occurred")))
+    .withColumn("Year Occurred", year(col("Date Occurred")))
+    .withColumn("TIME OCC", lpad(col("TIME OCC").cast("string"), 4, "0"))
+    .withColumn("Hour Occurred", col("TIME OCC").substr(1, 2).cast("int"))
+)
+
+# 3. Distributed Aggregations (Area, Hour, Weapon, Arrest Status)
+crime_by_area_pd   = crime_df.groupBy("AREA NAME").agg(count("*").alias("Total Crimes")).orderBy(col("Total Crimes").desc()).toPandas()
+crime_by_hour_pd   = crime_df.groupBy("Hour Occurred").agg(count("*").alias("Total Crimes")).orderBy("Hour Occurred").toPandas()
+weapon_count_pd    = crime_df.groupBy("Weapon Desc").agg(count("*").alias("Total Crimes")).orderBy(col("Total Crimes").desc()).limit(20).toPandas()
+status_count_pd    = crime_df.groupBy("Status Desc").agg(count("*").alias("Total Crimes")).orderBy(col("Total Crimes").desc()).toPandas()</pre>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 md:px-8 py-6 text-center text-xs text-slate-500 border-t border-slate-800/60 mt-8">
+    Big Data Crime Analysis: Insights and Visualization with PySpark • Interactive Analytics Dashboard
+  </footer>
+
+  <script>
+    // Chart.js Global Styling
+    Chart.defaults.color = '#94a3b8';
+    Chart.defaults.borderColor = 'rgba(148, 163, 184, 0.1)';
+    Chart.defaults.font.family = "'Prompt', sans-serif";
+
+    // Dataset extracted from the presentation
+    const rawData = {
+      years: ['2020', '2021', '2022', '2023', '2024'],
+      yearlyReported: [193500, 208500, 234800, 234200, 134000],
+      yearlyOccurred: [199800, 209800, 235200, 232300, 127900],
+
+      days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+      dayReported: [127200, 158100, 151000, 149500, 146200, 143800, 129200],
+      dayOccurred: [139600, 141800, 138400, 143100, 142100, 154100, 147900],
+
+      months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      monthReported: [90500, 86200, 88100, 83500, 83100, 81600, 83700, 84200, 81400, 83600, 79800, 79100],
+      monthOccurred: [92600, 86400, 88000, 83600, 83300, 81500, 84100, 84100, 81300, 84500, 79200, 78300],
+
+      hours: Array.from({length: 24}, (_, i) => `${String(i).padStart(2, '0')}:00`),
+      hourlyOccurred: [
+        40500, 29800, 25200, 22300, 18800, 17500, 23200, 26300,
+        37300, 36600, 43100, 43700, 67800, 45700, 49500, 52900,
+        53100, 58800, 60000, 55600, 56400, 50900, 49200, 42400
+      ],
+
+      areas: [
+        'Central', '77th Street', 'Pacific', 'Southwest', 'Hollywood',
+        'N Hollywood', 'Olympic', 'Southeast', 'Newton', 'Wilshire',
+        'Rampart', 'West LA', 'Northeast', 'Van Nuys', 'West Valley',
+        'Devonshire', 'Harbor', 'Topanga', 'Mission', 'Hollenbeck', 'Foothill'
+      ],
+      areaCounts: [
+        69671, 61752, 59500, 57430, 52438,
+        51106, 50062, 49926, 49174, 48238,
+        46823, 45723, 42948, 42877, 42141,
+        41744, 41380, 41366, 40341, 37078, 33129
+      ],
+
+      ageBins: ['0 (No Person)', '10-19', '20-29', '30-39', '40-49', '50-59', '60-69', '70-79', '80+'],
+      ageCounts: [268000, 24000, 182000, 215000, 146000, 98000, 48000, 18000, 5991],
+
+      descentLabels: [
+        'Hispanic/Latin/Mexican', 'White', 'Black', 'Unknown', 'Other',
+        'Other Asian', 'Korean', 'Filipino', 'Chinese', 'Japanese'
+      ],
+      descentCounts: [296000, 201500, 136000, 107000, 78000, 21500, 5800, 4900, 4600, 1600],
+
+      weaponLabels: [
+        'Strong-Arm (Hands/Fist/Feet)', 'Unknown/Other Weapon', 'Verbal Threat',
+        'Hand Gun', 'Semi-Automatic Pistol', 'Knife (<= 6 Inches)',
+        'Unknown Firearm', 'Other Knife', 'Mace/Pepper Spray', 'Vehicle'
+      ],
+      weaponCounts: [174800, 36200, 23800, 20100, 7400, 7100, 6800, 6100, 3900, 3400],
+
+      statusLabels: ['Invest Cont (กำลังสืบสวน)', 'Adult Other', 'Adult Arrest (จับกุมผู้ใหญ่)', 'Juv Arrest', 'Juv Other', 'UNK'],
+      statusCounts: [805000, 108500, 87200, 3100, 1050, 141]
+    };
+
+    let charts = {};
+
+    function initCharts() {
+      // 1. Yearly Chart
+      charts.yearly = new Chart(document.getElementById('yearlyChart'), {
+        type: 'bar',
+        data: {
+          labels: rawData.years,
+          datasets: [
+            {
+              label: 'Crime Reported (แจ้งความ)',
+              data: rawData.yearlyReported,
+              backgroundColor: 'rgba(56, 189, 248, 0.8)',
+              borderRadius: 6
+            },
+            {
+              label: 'Crime Occurred (เกิดจริง)',
+              data: rawData.yearlyOccurred,
+              backgroundColor: 'rgba(251, 146, 60, 0.85)',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+
+      // 2. Day of Week Chart
+      charts.dayOfWeek = new Chart(document.getElementById('dayOfWeekChart'), {
+        type: 'bar',
+        data: {
+          labels: rawData.days,
+          datasets: [
+            {
+              label: 'Crime Reported',
+              data: rawData.dayReported,
+              backgroundColor: 'rgba(96, 165, 250, 0.8)',
+              borderRadius: 5
+            },
+            {
+              label: 'Crime Occurred',
+              data: rawData.dayOccurred,
+              backgroundColor: 'rgba(244, 63, 94, 0.8)',
+              borderRadius: 5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: { y: { min: 100000 } }
+        }
+      });
+
+      // 3. Monthly Chart
+      charts.monthly = new Chart(document.getElementById('monthlyChart'), {
+        type: 'line',
+        data: {
+          labels: rawData.months,
+          datasets: [
+            {
+              label: 'Crime Reported (แจ้งความรายเดือน)',
+              data: rawData.monthReported,
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56, 189, 248, 0.12)',
+              tension: 0.35,
+              fill: true,
+              pointRadius: 4
+            },
+            {
+              label: 'Crime Occurred (เกิดเหตุจริงรายเดือน)',
+              data: rawData.monthOccurred,
+              borderColor: '#fb7185',
+              backgroundColor: 'rgba(251, 113, 133, 0.1)',
+              tension: 0.35,
+              fill: false,
+              borderDash: [5, 5],
+              pointRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { min: 70000, max: 96000 } }
+        }
+      });
+
+      // 4. Hourly Chart
+      charts.hourly = new Chart(document.getElementById('hourlyChart'), {
+        type: 'line',
+        data: {
+          labels: rawData.hours,
+          datasets: [{
+            label: 'Total Crimes Occurring',
+            data: rawData.hourlyOccurred,
+            borderColor: '#f43f5e',
+            backgroundColor: 'rgba(244, 63, 94, 0.18)',
+            borderWidth: 2.5,
+            pointBackgroundColor: '#fbbf24',
+            pointRadius: 4,
+            tension: 0.3,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      // 5. Area Chart (21 Areas)
+      charts.area = new Chart(document.getElementById('areaChart'), {
+        type: 'bar',
+        data: {
+          labels: rawData.areas,
+          datasets: [{
+            label: 'Total Crimes Occurring',
+            data: rawData.areaCounts,
+            backgroundColor: rawData.areaCounts.map((_, idx) =>
+              idx < 3 ? 'rgba(244, 63, 94, 0.85)' : idx < 8 ? 'rgba(251, 191, 36, 0.75)' : 'rgba(56, 189, 248, 0.65)'
+            ),
+            borderRadius: 5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { maxRotation: 45, minRotation: 45, font: { size: 10 } } }
+          }
+        }
+      });
+
+      // 6. Sex Pie Chart
+      charts.sex = new Chart(document.getElementById('sexChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Male (M) - 44.5%', 'Female (F) - 39.5%', 'Unknown/X - 15.9%'],
+          datasets: [{
+            data: [44.5, 39.5, 15.9],
+            backgroundColor: ['#3b82f6', '#ec4899', '#64748b'],
+            borderWidth: 0,
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } }
+        }
+      });
+
+      // 7. Age Histogram
+      charts.age = new Chart(document.getElementById('ageChart'), {
+        type: 'bar',
+        data: {
+          labels: rawData.ageBins,
+          datasets: [{
+            label: 'จำนวนผู้เสียหาย',
+            data: rawData.ageCounts,
+            backgroundColor: rawData.ageBins.map((_, i) => i === 0 ? 'rgba(100, 116, 139, 0.7)' : 'rgba(99, 102, 241, 0.85)'),
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      // 8. Descent Horizontal Bar
+      charts.descent = new Chart(document.getElementById('descentChart'), {
+        type: 'bar',
+        data: {
+          labels: rawData.descentLabels,
+          datasets: [{
+            label: 'Total Victims',
+            data: rawData.descentCounts,
+            backgroundColor: 'rgba(14, 165, 233, 0.8)',
+            borderRadius: 5
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      // 9. Weapons Horizontal Bar
+      charts.weapon = new Chart(document.getElementById('weaponChart'), {
+        type: 'bar',
+        data: {
+          labels: rawData.weaponLabels,
+          datasets: [{
+            label: 'Total Crimes Occurred',
+            data: rawData.weaponCounts,
+            backgroundColor: rawData.weaponCounts.map((_, i) => i === 0 ? 'rgba(244, 63, 94, 0.85)' : 'rgba(245, 158, 11, 0.75)'),
+            borderRadius: 5
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      // 10. Arrest Status Horizontal Bar
+      charts.status = new Chart(document.getElementById('statusChart'), {
+        type: 'bar',
+        data: {
+          labels: rawData.statusLabels,
+          datasets: [{
+            label: 'Total Crimes',
+            data: rawData.statusCounts,
+            backgroundColor: ['#f59e0b', '#38bdf8', '#10b981', '#6366f1', '#8b5cf6', '#64748b'],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    // Tab Switcher
+    function switchTab(tabName) {
+      ['overview', 'spatial', 'demographics', 'pipeline'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        document.getElementById(`btn-${t}`).classList.remove('active');
+        document.getElementById(`btn-${t}`).classList.add('text-slate-300');
+      });
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`btn-${tabName}`);
+      activeBtn.classList.add('active');
+      activeBtn.classList.remove('text-slate-300');
+    }
+
+    // Interactive Filter Logic
+    function updateDashboardFilters() {
+      const yearVal = document.getElementById('yearFilter').value;
+      const areaVal = document.getElementById('areaFilter').value;
+
+      let scale = 1.0;
+      if (yearVal !== 'all') {
+        const idx = rawData.years.indexOf(yearVal);
+        scale *= (rawData.yearlyOccurred[idx] / 1004991);
+      }
+      if (areaVal !== 'all') {
+        const aIdx = rawData.areas.indexOf(areaVal);
+        scale *= (rawData.areaCounts[aIdx] / 1004991);
+      }
+
+      const filteredTotal = Math.round(1004991 * scale);
+      document.getElementById('kpi-total').innerText = filteredTotal.toLocaleString();
+      document.getElementById('kpi-total-sub').innerHTML =
+        `<span>📌 ตัวกรอง: ปี ${yearVal === 'all' ? '2020–2024' : yearVal} | เขต ${areaVal === 'all' ? 'ทั้งหมด 21 เขต' : areaVal}</span>`;
+
+      if (areaVal !== 'all') {
+        const aIdx = rawData.areas.indexOf(areaVal);
+        document.getElementById('kpi-area').innerText = areaVal;
+        document.getElementById('kpi-area-sub').innerText = `จำนวนคดีสะสมในเขตนี้ ${rawData.areaCounts[aIdx].toLocaleString()} คดี`;
+      } else {
+        document.getElementById('kpi-area').innerText = 'Central';
+        document.getElementById('kpi-area-sub').innerText = '69,671 คดี (รองลงมา 77th Street 61,752 คดี)';
+      }
+
+      // Update Hourly & Monthly charts dynamically based on filter scale
+      charts.hourly.data.datasets[0].data = rawData.hourlyOccurred.map(v => Math.round(v * scale));
+      charts.hourly.update();
+
+      charts.monthly.data.datasets[0].data = rawData.monthReported.map(v => Math.round(v * scale));
+      charts.monthly.data.datasets[1].data = rawData.monthOccurred.map(v => Math.round(v * scale));
+      charts.monthly.update();
+    }
+
+    function copyPySparkCode() {
+      const code = document.getElementById('pyspark-code').innerText;
+      navigator.clipboard.writeText(code).then(() => {
+        alert('คัดลอกโค้ด PySpark เรียบร้อยแล้ว!');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', initCharts);
+  </script>
+</body>
+</html>
